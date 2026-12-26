@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Registro de Asistencia</title>
-  <script src="https://jsdelivr.net"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
@@ -65,8 +65,8 @@
 
 <script>
   // --- CONFIGURACIÓN DE SUPABASE ---
-  const SUPABASE_URL = https://fgfpsdsvjzghmgbbfeil.supabase.co/rest/v1/;
-  const SUPABASE_ANON_KEY = sb_publishable_asmgbgtL8Bh6Xmo5XbuhWg_y3TEPcUV;
+  const SUPABASE_URL = 'https://fgfpsdsvjzghmgbbfeil.supabase.co/rest/v1/';
+  const SUPABASE_ANON_KEY = 'sb_publishable_asmgbgtL8Bh6Xmo5XbuhWg_y3TEPcUV';
   const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   const video = document.getElementById('video');
