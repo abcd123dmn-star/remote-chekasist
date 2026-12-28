@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel de Asistencias y Biometría</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background-color: #f3f4f6; color: #111827; }
+    
+    .login-container { display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
+    .login-card {
+      background: #fff; padding: 28px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+      width: 100%; max-width: 380px;
+    }
+    .login-card h2 { margin: 0 0 20px; text-align: center; font-size: 20px; }
+    
+    .dashboard { display: none; max-width: 1100px; margin: 0 auto; padding: 20px; }
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      background: #fff; padding: 16px 24px; border-radius: 12px; margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05); gap: 12px;
+    }
+    .header h1 { margin: 0; font-size: 20px; }
+    .card-panel {
+      background: #fff; padding: 18px; border-radius: 12px; margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .card-panel h3 { margin: 0 0 14px; font-size: 16px; color: #1f2937; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 13px; font-weight: 600; color: #374151; }
+    input {
+      padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; outline: none;
+    }
+    input:focus { border-color: #2563eb; }
+    button {
+      padding: 10px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: 0.2s;
+    }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-success { background: #059669; color: #fff; }
+    .btn-success:hover { background: #047857; }
+    .btn-danger { background: #ef4444; color: #fff; }
+    .btn-danger:hover { background: #dc2626; }
+    .btn-full { width: 100%; margin-top: 12px; padding: 12px; }
+
+    .table-wrapper {
+      background: #fff; border-radius: 12px; overflow-x: auto; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 12px 16px; border-bottom: 1px solid #e5e7eb; font-size: 14px; vertical-align: middle; }
+    th { background: #f9fafb; font-weight: 600; color: #374151; }
+    .thumb {
+      width: 56px; height: 56px; object-fit: cover; border-radius: 8px; cursor: pointer;
+      border: 1px solid #d1d5db; transition: transform 0.2s;
+    }
+    .thumb:hover { transform: scale(1.1); }
+    .map-link { color: #2563eb; text-decoration: none; font-weight: 500; }
+    .map-link:hover { text-decoration: underline; }
+    .msg { font-size: 13px; margin-top: 10px; font-weight: 500; }
+    .msg.error { color: #dc2626; }
+    .msg.success { color: #059669; }
+
+    .modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      justify-content: center; align-items: center; z-index: 50; padding: 20px;
+    }
+    .modal img { max-width: 100%; max-height: 85vh; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+  </style>
+</head>
+<body>
+
+<div id="loginSection" class="login-container">
+  <div class="login-card">
+    <h2>Acceso Administrador</h2>
+    <form id="loginForm">
+      <div class="field" style="margin-bottom: 12px;">
+        <label for="email">Correo electrónico</label>
+        <input type="email" id="email" required placeholder="admin@empresa.com">
+      </div>
+      <div class="field">
+        <label for="password">Contraseña</label>
+        <input type="password" id="password" required placeholder="••••••••">
+      </div>
+      <button type="submit" class="btn-primary btn-full">Iniciar Sesión</button>
+      <div id="loginError" class="msg error" style="text-align:center;"></div>
+    </form>
+  </div>
+</div>
+
+<div id="dashboardSection" class="dashboard">
+  <div class="header">
+    <h1>Control de Asistencias y Biometría</h1>
+    <button id="btnLogout" class="btn-danger">Cerrar Sesión</button>
+  </div>
+
+  <div class="card-panel">
+    <h3>Registrar o Actualizar Rostro de Empleado</h3>
+    <div class="controls">
+      <div class="field">
+        <label for="regId">No. Empleado</label>
+        <input type="text" id="regId" placeholder="Ej. 1045">
+      </div>
+      <div class="field">
+        <label for="regNombre">Nombre Completo</label>
+        <input type="text" id="regNombre" placeholder="Ej. Juan Pérez">
+      </div>
+      <div class="field">
+        <label for="regFoto">Foto de frente (JPG/PNG)</label>
+        <input type="file" id="regFoto" accept="image/jpeg, image/png">
+      </div>
+      <button id="btnRegistrarRostro" class="btn-primary" disabled>Cargando IA...</button>
+    </div>
+    <div id="regStatus" class="msg"></div>
+  </div>
+
+  <div class="card-panel">
+    <h3>Historial de Registros</h3>
+    <div class="controls">
+      <div class="field">
+        <label for="filtroEmpleado">No. Empleado</label>
+        <input type="text" id="filtroEmpleado" placeholder="Todos">
+      </div>
+      <div class="field">
+        <label for="fechaInicio">Desde</label>
+        <input type="date" id="fechaInicio">
+      </div>
+      <div class="field">
+        <label for="fechaFin">Hasta</label>
+        <input type="date" id="fechaFin">
+      </div>
+      <button id="btnFiltrar" class="btn-primary">Buscar</button>
+      <button id="btnExportar" class="btn-success">Descargar CSV (Excel)</button>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha y Hora (Local)</th>
+          <th>Empleado</th>
+          <th>Foto Evidencia</th>
+          <th>Ubicación GPS</th>
+        </tr>
+      </thead>
+      <tbody id="tablaBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="photoModal" class="modal" onclick="this.style.display='none'">
+  <img id="modalImg" src="" alt="Foto de asistencia">
+</div>
+
+<script>
+  // --- CONFIGURACIÓN DE SUPABASE ---
+  const SUPABASE_URL = 'https://avgcmuigattxglhhwedb.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_f_YrgHbp7Wa2pOE9tD_tPg_jIdneRmz';
+  const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+
+  const loginSection = document.getElementById('loginSection');
+  const dashboardSection = document.getElementById('dashboardSection');
+  const loginForm = document.getElementById('loginForm');
+  const loginError = document.getElementById('loginError');
+  const tablaBody = document.getElementById('tablaBody');
+  const btnRegistrarRostro = document.getElementById('btnRegistrarRostro');
+  const regStatus = document.getElementById('regStatus');
+
+  let registrosActuales = [];
+
+  async function initAdminModels() {
+    try {
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+      ]);
+      btnRegistrarRostro.disabled = false;
+      btnRegistrarRostro.textContent = 'Guardar Huella Facial';
+    } catch (e) {
+      regStatus.textContent = 'Error cargando modelos de IA.';
+      regStatus.className = 'msg error';
+    }
+  }
+
+  async function checkSession() {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session) {
+      mostrarDashboard();
+    } else {
+      loginSection.style.display = 'flex';
+      dashboardSection.style.display = 'none';
+    }
+  }
+
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    loginError.textContent = '';
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) {
+      loginError.textContent = 'Credenciales incorrectas.';
+    } else {
+      mostrarDashboard();
+    }
+  });
+
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await supabaseClient.auth.signOut();
+    checkSession();
+  });
+
+  function mostrarDashboard() {
+    loginSection.style.display = 'none';
+    dashboardSection.style.display = 'block';
+    initAdminModels();
+    cargarAsistencias();
+  }
+
+  btnRegistrarRostro.addEventListener('click', async () => {
+    const id = document.getElementById('regId').value.trim();
+    const nombre = document.getElementById('regNombre').value.trim();
+    const fileInput = document.getElementById('regFoto');
+
+    if (!id || !nombre || fileInput.files.length === 0) {
+      regStatus.textContent = 'Completa el número, nombre y selecciona una foto.';
+      regStatus.className = 'msg error';
+      return;
+    }
+
+    btnRegistrarRostro.disabled = true;
+    regStatus.textContent = 'Analizando rostro en la imagen...';
+    regStatus.className = 'msg';
+
+    try {
+      const img = await faceapi.bufferToImage(fileInput.files[0]);
+      const deteccion = await faceapi
+        .detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+      if (!deteccion) {
+        throw new Error('No se detectó ningún rostro claro en la foto. Usa una imagen frontal con buena luz.');
+      }
+
+      const descriptorArray = Array.from(deteccion.descriptor);
+
+      const { error } = await supabaseClient
+        .from('empleados')
+        .upsert([{
+          empleado_id: id,
+          nombre: nombre,
+          descriptor: descriptorArray
+        }]);
+
+      if (error) throw error;
+
+      regStatus.textContent = 'Rostro registrado con éxito para ' + nombre + ' (' + id + ').';
+      regStatus.className = 'msg success';
+      document.getElementById('regId').value = '';
+      document.getElementById('regNombre').value = '';
+      fileInput.value = '';
+
+    } catch (err) {
+      regStatus.textContent = 'Error: ' + err.message;
+      regStatus.className = 'msg error';
+    } finally {
+      btnRegistrarRostro.disabled = false;
+    }
+  });
+
+  function mostrarMensajeTabla(texto, esError) {
+    tablaBody.innerHTML = '';
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    td.style.textAlign = 'center';
+    if (esError) td.style.color = 'red';
+    td.textContent = texto;
+    tr.appendChild(td);
+    tablaBody.appendChild(tr);
+  }
+
+  async function cargarAsistencias() {
+    mostrarMensajeTabla('Cargando registros...', false);
+
+    let query = supabaseClient
+      .from('asistencias')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    const emp = document.getElementById('filtroEmpleado').value.trim();
+    const inicio = document.getElementById('fechaInicio').value;
+    const fin = document.getElementById('fechaFin').value;
+
+    if (emp) query = query.eq('empleado_id', emp);
+    if (inicio) query = query.gte('created_at', inicio + 'T00:00:00-06:00');
+    if (fin) query = query.lte('created_at', fin + 'T23:59:59-06:00');
+
+    const { data, error } = await query;
+
+    if (error) {
+      mostrarMensajeTabla('Error: ' + error.message, true);
+      return;
+    }
+
+    registrosActuales = data || [];
+    renderizarTabla(registrosActuales);
+  }
+
+  function formatearFechaLocal(isoString) {
+    const fecha = new Date(isoString);
+    return fecha.toLocaleString('es-MX', {
+      timeZone: 'America/Mexico_City',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    });
+  }
+
+  function renderizarTabla(lista) {
+    if (lista.length === 0) {
+      mostrarMensajeTabla('No hay registros para mostrar.', false);
+      return;
+    }
+
+    tablaBody.innerHTML = '';
+    lista.forEach(row => {
+      const tr = document.createElement('tr');
+
+      const tdFecha = document.createElement('td');
+      tdFecha.textContent = formatearFechaLocal(row.created_at);
+
+      const tdEmp = document.createElement('td');
+      const strong = document.createElement('strong');
+      strong.textContent = row.empleado_id;
+      tdEmp.appendChild(strong);
+
+      const tdFoto = document.createElement('td');
+      const img = document.createElement('img');
+      img.src = row.foto_url;
+      img.className = 'thumb';
+      img.alt = 'Foto';
+      img.onclick = () => verFoto(row.foto_url);
+      tdFoto.appendChild(img);
+
+      const tdMapa = document.createElement('td');
+      const link = document.createElement('a');
+      link.href = 'https://www.google.com/maps?q=' + row.latitud + ',' + row.longitud;
+      link.target = '_blank';
+      link.className = 'map-link';
+      link.textContent = 'Ver en Mapa (' + row.latitud.toFixed(5) + ', ' + row.longitud.toFixed(5) + ')';
+      tdMapa.appendChild(link);
+
+      tr.appendChild(tdFecha);
+      tr.appendChild(tdEmp);
+      tr.appendChild(tdFoto);
+      tr.appendChild(tdMapa);
+      tablaBody.appendChild(tr);
+    });
+  }
+
+  function verFoto(url) {
+    document.getElementById('modalImg').src = url;
+    document.getElementById('photoModal').style.display = 'flex';
+  }
+
+  document.getElementById('btnFiltrar').addEventListener('click', cargarAsistencias);
+
+  document.getElementById('btnExportar').addEventListener('click', () => {
+    if (registrosActuales.length === 0) {
+      alert('No hay datos para exportar.');
+      return;
+    }
+
+    const encabezados = ['Fecha y Hora', 'Empleado', 'Latitud', 'Longitud', 'Enlace Mapa', 'Enlace Foto'];
+    const filas = registrosActuales.map(r => [
+      '"' + formatearFechaLocal(r.created_at) + '"',
+      '"' + r.empleado_id + '"',
+      r.latitud,
+      r.longitud,
+      '"https://www.google.com/maps?q=' + r.latitud + ',' + r.longitud + '"',
+      '"' + r.foto_url + '"'
+    ]);
+
+    const csvContent = '\uFEFF' + [encabezados.join(','), ...filas.map(f => f.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'reporte_asistencia_' + new Date().toISOString().slice(0,10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
+  checkSession();
+</script>
+
+</body>
+</html>
